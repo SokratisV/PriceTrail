@@ -7,7 +7,7 @@ local _, ns = ...
 -- prices with guildmates, Graph.lua and UI.lua draw it all.
 --------------------------------------------------
 ns.NAME = "PriceTrail"
-ns.VERSION = "1.0.0"
+ns.VERSION = "1.1.0"
 
 --------------------------------------------------
 -- 1. A TINY CALLBACK BUS (core -> window)
@@ -132,6 +132,8 @@ local function DayZero()
     return time({ year = 2020, month = 1, day = 1, hour = 0 })
 end
 
+ns.DayZero = DayZero
+
 function ns.Today()
     return math.floor((time() - DayZero()) / 86400)
 end
@@ -179,11 +181,63 @@ function ns.Record(store, id, day, low, high, qty, med)
     if Valid(qty, true) then
         if not entry.a[day] or qty > entry.a[day] then entry.a[day] = qty; changed = true end
     end
+    -- the day's median comes from its biggest full scan (by items for sale): a small late scan does
+    -- not replace a big early one. mq holds the size of the scan the median came from.
     if Valid(med) then
         entry.m = entry.m or {}
-        if entry.m[day] ~= med then entry.m[day] = med; changed = true end
+        entry.mq = entry.mq or {}
+        local weight = Valid(qty, true) and qty or 0
+        local held = entry.mq[day]
+        if entry.m[day] == nil or held == nil or weight >= held then
+            if entry.m[day] ~= med or held ~= weight then
+                entry.m[day], entry.mq[day] = med, weight
+                changed = true
+            end
+        end
     end
     return changed
+end
+
+-- Every full scan of the last 48 hours, one by one, so the graph can show a day's movement.
+-- entry.s is a flat list: time, lowest, median (0 = none), quantity, time, lowest, ...
+ns.SCAN_WINDOW = 48 * 3600
+
+local function KeepRecentScans(s, cutoff)
+    local kept = {}
+    if type(s) ~= "table" then return kept end
+    for i = 1, #s - 3, 4 do
+        if type(s[i]) == "number" and s[i] >= cutoff then
+            kept[#kept + 1], kept[#kept + 2], kept[#kept + 3], kept[#kept + 4] = s[i], s[i + 1], s[i + 2], s[i + 3]
+        end
+    end
+    return kept
+end
+
+function ns.RecordScan(store, id, t, low, med, qty)
+    if type(id) ~= "number" or type(t) ~= "number" or not Valid(low) then return false end
+    local entry = Entry(store, id)
+    local kept = KeepRecentScans(entry.s, time() - ns.SCAN_WINDOW)
+    local n = #kept
+    kept[n + 1], kept[n + 2] = t, low
+    kept[n + 3] = Valid(med) and med or 0
+    kept[n + 4] = Valid(qty, true) and qty or 0
+    entry.s = kept
+    return true
+end
+
+-- the scans as points: { t, day (fractional), low, high = low, med, qty }, oldest first
+function ns.ScanPoints(id)
+    local entry = ns.Store("own")[id]
+    local points = {}
+    if not entry then return points end
+    local s = KeepRecentScans(entry.s, time() - ns.SCAN_WINDOW)
+    local zero = ns.DayZero()
+    for i = 1, #s, 4 do
+        points[#points + 1] = { t = s[i], day = (s[i] - zero) / 86400, low = s[i + 1], high = s[i + 1],
+            med = s[i + 2] > 0 and s[i + 2] or nil, qty = s[i + 3] }
+    end
+    table.sort(points, function(a, b) return a.t < b.t end)
+    return points
 end
 
 -- the newest day the item has, or nil
@@ -203,13 +257,17 @@ local function Prune(store, cutoff)
         if type(entry) ~= "table" or type(entry.l) ~= "table" then
             store[id] = nil
         else
-            for _, field in ipairs({ "l", "h", "a", "m" }) do
+            for _, field in ipairs({ "l", "h", "a", "m", "mq" }) do
                 local days = entry[field]
                 if type(days) == "table" then
                     for day in pairs(days) do
                         if type(day) ~= "number" or day < cutoff then days[day] = nil end
                     end
                 end
+            end
+            if entry.s ~= nil then
+                entry.s = KeepRecentScans(entry.s, time() - ns.SCAN_WINDOW)
+                if #entry.s == 0 then entry.s = nil end
             end
             if next(entry.l) == nil then store[id] = nil end
         end
@@ -557,23 +615,41 @@ end
 --------------------------------------------------
 -- 8. ONE ITEM'S PRICE POINTS AND THEIR STATISTICS
 --------------------------------------------------
--- Sorted { day, low, high, qty, med, peer = name-or-nil } from `firstDay` on (nil = all).
--- My own prices win on a day both have; guildmates' fill the days I have none (if shown).
+-- Sorted { day, low, high, qty, med, peer, guild } from `firstDay` on (nil = all).
+-- With guild prices included, a day both have is combined: the lower low, the higher high, the most
+-- for sale, the median of the bigger scan. `peer` = only guild prices that day (the sender's name);
+-- `guild` = my day, which guild prices changed.
+local function MedianWeight(entry, day)
+    return (entry.mq and entry.mq[day]) or entry.a[day] or 0
+end
+
 function ns.Points(id, firstDay, includePeer)
     local byDay = {}
     local own = ns.Store("own")[id]
     if own then
         for day, low in pairs(own.l) do
             byDay[day] = { day = day, low = low, high = own.h[day] or low, qty = own.a[day],
-                med = own.m and own.m[day] }
+                med = own.m and own.m[day], medWeight = MedianWeight(own, day) }
         end
     end
     local peer = includePeer and ns.Store("peer")[id]
     if peer then
+        local by = peer.by or "guild"
         for day, low in pairs(peer.l) do
-            if not byDay[day] then
-                byDay[day] = { day = day, low = low, high = peer.h[day] or low, qty = peer.a[day],
-                    med = peer.m and peer.m[day], peer = peer.by or "guild" }
+            local high, qty = peer.h[day] or low, peer.a[day]
+            local med, weight = peer.m and peer.m[day], MedianWeight(peer, day)
+            local p = byDay[day]
+            if not p then
+                byDay[day] = { day = day, low = low, high = high, qty = qty, med = med, medWeight = weight, peer = by }
+            else
+                local changed = false
+                if low < p.low then p.low, changed = low, true end
+                if high > p.high then p.high, changed = high, true end
+                if qty and (not p.qty or qty > p.qty) then p.qty, changed = qty, true end
+                if med and med ~= p.med and (not p.med or weight > (p.medWeight or 0)) then
+                    p.med, p.medWeight, changed = med, weight, true
+                end
+                if changed then p.guild = by end
             end
         end
     end
@@ -585,12 +661,14 @@ function ns.Points(id, firstDay, includePeer)
     return points
 end
 
-function ns.Stats(points)
+-- `trendDays`: the trend is given per this many days (7 = per week, the default)
+function ns.Stats(points, trendDays)
     local n = #points
     if n == 0 then return nil end
+    trendDays = trendDays or 7
     local lows = {}
     local sum, lowest, highest = 0, math.huge, 0
-    local qtySum, qtyN, peerDays = 0, 0, 0
+    local qtySum, qtyN, peerDays, mixedDays = 0, 0, 0, 0
     for i, p in ipairs(points) do
         lows[i] = p.low
         sum = sum + p.low
@@ -598,6 +676,7 @@ function ns.Stats(points)
         if (p.high or p.low) > highest then highest = p.high or p.low end
         if p.qty then qtySum, qtyN = qtySum + p.qty, qtyN + 1 end
         if p.peer then peerDays = peerDays + 1 end
+        if p.guild then mixedDays = mixedDays + 1 end
     end
     local mean = sum / n
     table.sort(lows)
@@ -616,13 +695,13 @@ function ns.Stats(points)
             sxx, sxy = sxx + p.day * p.day, sxy + p.day * p.low
         end
         local denom = n * sxx - sx * sx
-        if denom ~= 0 and mean > 0 then trend = ((n * sxy - sx * sy) / denom) * 7 / mean end
+        if denom ~= 0 and mean > 0 then trend = ((n * sxy - sx * sy) / denom) * trendDays / mean end
     end
 
     return {
         n = n, lowest = lowest, highest = highest, mean = mean, median = median,
         volatility = volatility, trend = trend, latest = points[n],
-        avgQty = qtyN > 0 and qtySum / qtyN or nil, peerDays = peerDays,
+        avgQty = qtyN > 0 and qtySum / qtyN or nil, peerDays = peerDays, mixedDays = mixedDays,
         first = points[1].day, last = points[n].day,
     }
 end

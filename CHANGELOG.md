@@ -1,5 +1,16 @@
 # PriceTrail
 
+## 1.1.0 (2026-11-29)
+
+- New **48h** range: every full scan of the last 48 hours as its own point, with the time on hover and
+  stats per scan (trend per day).
+- A day's median listing now comes from that day's biggest full scan, not the last one, so a small late
+  scan no longer replaces a big early one.
+- Guild prices on a day you have prices for are now combined with yours (lower low, higher high, most for
+  sale, the bigger scan's median) instead of being ignored. Those days get a blue ring and say so on hover;
+  "Days with a price" counts guild-only and combined days.
+- Works with 1.0.0 users: the sync messages are unchanged.
+
 ## 1.0.0 (2026-11-29)
 
 First release.

@@ -23,6 +23,10 @@ alt-click an item anywhere while the auction house is closed.
 - **History graph.** Shows the day's lowest price, the spread up to the day's highest low, the median
   listing from full scans, and the quantity for sale. Ranges are 7, 30 or 90 days, or all. Hover a day to
   see its numbers.
+- **48-hour view.** The **48h** range shows every one of your full scans from the last 48 hours as its own
+  point, so you can see the price move within a day.
+- **Several scans a day.** A day keeps the lowest price of all its scans, the highest of their lows, and the
+  most items seen for sale; its median comes from the day's biggest full scan.
 - **Listings graph.** The price ladder from the latest full scan, showing how many items sit at each
   price. Hover a bar to see the quantity up to that price and what buying all of it would cost.
 - **Breakdown.** Lowest, highest, average and median daily low, the current price against the average, the
@@ -37,8 +41,10 @@ alt-click an item anywhere while the auction house is closed.
   - Opening an item asks your guild and group for newer prices of it.
   - **Sync with guild** fetches every price newer than your own last scan, up to a week back. One
     guildmate sends them in the background.
-  - Only your own prices are ever sent. Prices you receive are stored apart from yours, drawn in blue,
-    checked for sane values, and never written into Auctionator.
+  - Only your own prices are ever sent. Prices you receive are stored apart from yours, checked for sane
+    values, and never written into Auctionator.
+  - Days with only guild prices are drawn in blue. On a day you have prices too, the guild's are combined
+    with yours the same way as your own scans; those days get a blue ring.
   - Every part can be switched off from the bottom of the window.
 
 ## Commands

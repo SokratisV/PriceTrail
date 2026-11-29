@@ -306,25 +306,42 @@ local function Ago(seconds)
     return math.floor(seconds / 86400) .. " days ago"
 end
 
+local INTRADAY = -1   -- the "48h" range: every full scan of the last 48 hours
+
 local function RangeText(range)
+    if range == INTRADAY then return "48 hours" end
     return range > 0 and (range .. " days") or "all days"
+end
+
+local function GuildDays(stats)
+    local parts = {}
+    if stats.peerDays > 0 then parts[#parts + 1] = stats.peerDays .. " guild only" end
+    if stats.mixedDays > 0 then parts[#parts + 1] = stats.mixedDays .. " combined" end
+    if #parts == 0 then return tostring(stats.n) end
+    return ("%d (%s)"):format(stats.n, table.concat(parts, ", "))
 end
 
 local function FillHistory(stats, current, vendor)
     local range = ns.Cfg("range")
+    local intraday = range == INTRADAY
     local i = 0
     local function Add(label, value, header) i = i + 1; SetStat(statsLeft, i, label, value, header) end
-    Add("Price history (" .. RangeText(range) .. ")", nil, true)
+    Add((intraday and "Full scans (" or "Price history (") .. RangeText(range) .. ")", nil, true)
     if stats then
         Add("Lowest price", ns.Money(stats.lowest))
-        Add("Highest daily low", ns.Money(stats.highest))
-        Add("Average daily low", ns.Money(stats.mean))
-        Add("Median daily low", ns.Money(stats.median))
+        Add(intraday and "Highest scan low" or "Highest daily low", ns.Money(stats.highest))
+        Add(intraday and "Average scan low" or "Average daily low", ns.Money(stats.mean))
+        Add(intraday and "Median scan low" or "Median daily low", ns.Money(stats.median))
         Add("Now vs average", current and Signed(current / stats.mean - 1, true) or "-")
-        Add("Trend per week", stats.trend and Signed(stats.trend, true) or "need 3+ days")
+        Add(intraday and "Trend per day" or "Trend per week", stats.trend and Signed(stats.trend, true)
+            or (intraday and "need 3+ scans" or "need 3+ days"))
         local v = stats.volatility
         Add("Volatility", ("%s (%s)"):format(v < 0.1 and "low" or v < 0.25 and "medium" or "high", ns.Percent(v)))
-        Add("Days with a price", stats.peerDays > 0 and ("%d (%d from guild)"):format(stats.n, stats.peerDays) or tostring(stats.n))
+        if intraday then
+            Add("Full scans", tostring(stats.n))
+        else
+            Add("Days with a price", GuildDays(stats))
+        end
         Add("Average for sale", stats.avgQty and tostring(math.floor(stats.avgQty + 0.5)) or "-")
     else
         Add("No prices in this range.", nil)
@@ -373,6 +390,9 @@ local function DrawGraph(points, snap)
     end
     if mode == "supply" then
         graph:SetSupply(ns.Scan.Tiers(snap), snap)
+    elseif ns.Cfg("range") == INTRADAY then
+        local now = (time() - ns.DayZero()) / 86400
+        graph:SetHistory(points, now - ns.SCAN_WINDOW / 86400, now, true)
     else
         local range = ns.Cfg("range")
         local today = ns.Today()
@@ -408,10 +428,17 @@ local function Render()
 
     local range = ns.Cfg("range")
     local today = ns.Today()
-    local points = ns.Points(id, range > 0 and (today - range + 1) or nil, ns.Cfg("showPeer"))
+    local points, stats
+    if range == INTRADAY then
+        points = ns.ScanPoints(id)
+        stats = ns.Stats(points, 1)
+    else
+        points = ns.Points(id, range > 0 and (today - range + 1) or nil, ns.Cfg("showPeer"))
+        stats = ns.Stats(points)
+    end
     local snap = ns.Store("snap")[id]
     DrawGraph(points, snap)
-    FillHistory(ns.Stats(points), current, ns.VendorPrice(id, selected.link))
+    FillHistory(stats, current, ns.VendorPrice(id, selected.link))
     FillSnapshot(snap)
 
     local peer = ns.Store("peer")[id]
@@ -765,8 +792,9 @@ local function Build()
     local controlsY = -(GRAPH_TOP - 56 - 26)
     win.rangeButtons = {}
     local x = 0
-    for _, days in ipairs({ 7, 30, 90, 0 }) do
-        local button = PlateButton(detail, days > 0 and (days .. "d") or "All", 44, function()
+    for _, days in ipairs({ INTRADAY, 7, 30, 90, 0 }) do
+        local text = days == INTRADAY and "48h" or days > 0 and (days .. "d") or "All"
+        local button = PlateButton(detail, text, 44, function()
             ns.SetCfg("range", days)
             Render()
         end)

@@ -92,7 +92,10 @@ function ns.Scan.Process(raw, done)
             snap.t, snap.day, snap.b = now, today, bidOnly[id] or 0
             snaps[id] = snap
             items = items + 1
-            if snap.min then ns.Record(own, id, today, snap.min, snap.min, snap.q, snap.med) end
+            if snap.min then
+                ns.Record(own, id, today, snap.min, snap.min, snap.q, snap.med)
+                ns.RecordScan(own, id, now, snap.min, snap.med, snap.q)
+            end
         end
         -- items that only had bids still get a (smaller) entry
         for id, count in pairs(bidOnly) do

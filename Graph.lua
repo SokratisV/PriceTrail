@@ -153,17 +153,25 @@ end
 --------------------------------------------------
 -- HISTORY
 --------------------------------------------------
-function Graph:SetHistory(points, firstDay, lastDay)
+-- `intraday`: the points are single full scans (fractional days, with a time `t`), not whole days
+local function TimeText(day)
+    return date("%a %H:%M", ns.DayZero() + day * 86400)
+end
+
+function Graph:SetHistory(points, firstDay, lastDay, intraday)
     self:Reset()
     if not points or #points == 0 then
-        self.message:SetText("No price history for this item yet.\nSearch for it at the auction house with Auctionator, or run a full scan.")
+        self.message:SetText(intraday
+            and "No full scans of this item in the last 48 hours.\nEvery Auctionator Full Scan at the auction house adds a point here."
+            or "No price history for this item yet.\nSearch for it at the auction house with Auctionator, or run a full scan.")
         return
     end
     self.mode = "history"
+    self.intraday = intraday
     self.points = points
     firstDay = math.min(firstDay or points[1].day, points[1].day)
     lastDay = math.max(lastDay or points[#points].day, points[#points].day)
-    if lastDay == firstDay then firstDay = firstDay - 1 end
+    if lastDay == firstDay then firstDay = firstDay - (intraday and 1 / 24 or 1) end
     self.firstDay, self.lastDay = firstDay, lastDay
 
     local w, h = self:Size()
@@ -176,7 +184,7 @@ function Graph:SetHistory(points, firstDay, lastDay)
         hi = math.max(hi, p.high or p.low, p.med or 0)
         if p.qty and p.qty > maxQty then maxQty = p.qty end
         if p.med then hasMed = true end
-        if p.peer then hasPeer = true end
+        if p.peer or p.guild then hasPeer = true end
     end
     if hi <= lo then hi, lo = lo * 1.1 + 1, math.max(0, lo * 0.9 - 1) end
     local span = hi - lo
@@ -184,7 +192,7 @@ function Graph:SetHistory(points, firstDay, lastDay)
     self.lo, self.hi = lo, hi
 
     local step = w / (lastDay - firstDay)
-    local barW = math.max(2, math.min(14, step * 0.6))
+    local barW = intraday and 6 or math.max(2, math.min(14, step * 0.6))
     local function X(day) return (day - firstDay) * step end
     local function Y(value) return priceBottom + (value - lo) / (hi - lo) * priceHeight end
     self.X = X
@@ -216,19 +224,22 @@ function Graph:SetHistory(points, firstDay, lastDay)
             if prevMed then self:Line(prevMed.x, prevMed.y, x, ym, MEDIAN, 0.55, 1.5) end
             prevMed = { x = x, y = ym }
         end
-        -- dot
-        self:Rect(x - 2.5, y - 2.5, 5, 5, color[1], color[2], color[3], 1, "OVERLAY")
+        -- dot; a day combined with guild prices gets a blue ring
+        if p.guild then self:Rect(x - 4.5, y - 4.5, 9, 9, PEER[1], PEER[2], PEER[3], 1, "OVERLAY") end
+        local dot = self:Rect(x - 2.5, y - 2.5, 5, 5, color[1], color[2], color[3], 1, "OVERLAY")
+        dot:SetDrawLayer("OVERLAY", 1)
     end
 
-    -- dates along the bottom
-    self:Label(ns.DayText(firstDay), "TOPLEFT", 0, -4, "LEFT")
-    self:Label(ns.DayText(lastDay), "TOPRIGHT", w, -4, "RIGHT")
-    if lastDay - firstDay >= 4 then
-        local mid = math.floor((firstDay + lastDay) / 2)
-        self:Label(ns.DayText(mid), "TOP", X(mid), -4)
+    -- dates (or times) along the bottom
+    local Text = intraday and TimeText or ns.DayText
+    self:Label(Text(firstDay), "TOPLEFT", 0, -4, "LEFT")
+    self:Label(Text(lastDay), "TOPRIGHT", w, -4, "RIGHT")
+    if intraday or lastDay - firstDay >= 4 then
+        local mid = intraday and (firstDay + lastDay) / 2 or math.floor((firstDay + lastDay) / 2)
+        self:Label(Text(mid), "TOP", X(mid), -4)
     end
 
-    local legend = "|cffffc733lowest|r"
+    local legend = intraday and "|cffffc733lowest per scan|r" or "|cffffc733lowest|r"
     if hasMed then legend = legend .. "   |cffd9d9f2median listing|r" end
     if maxQty > 0 then legend = legend .. "   |cff8c857aquantity|r" end
     if hasPeer then legend = legend .. "   |cff59b8ffguild|r" end
@@ -295,14 +306,19 @@ function Graph:Hover()
             self.cursor:SetHeight(h)
             self.cursor:Show()
             GameTooltip:SetOwner(plot, "ANCHOR_CURSOR")
-            GameTooltip:AddLine(ns.DayText(p.day, true), 1, 0.82, 0)
+            if self.intraday and p.t then
+                GameTooltip:AddLine("Full scan, " .. date("%a %d %b, %H:%M", p.t), 1, 0.82, 0)
+            else
+                GameTooltip:AddLine(ns.DayText(p.day, true), 1, 0.82, 0)
+            end
             GameTooltip:AddDoubleLine("Lowest price", ns.Money(p.low), 1, 1, 1, 1, 1, 1)
             if p.high and p.high ~= p.low then
                 GameTooltip:AddDoubleLine("Highest of the day's lows", ns.Money(p.high), 1, 1, 1, 1, 1, 1)
             end
             if p.med then GameTooltip:AddDoubleLine("Median listing (full scan)", ns.Money(p.med), 1, 1, 1, 1, 1, 1) end
-            if p.qty then GameTooltip:AddDoubleLine("Most for sale", tostring(p.qty), 1, 1, 1, 1, 1, 1) end
+            if p.qty then GameTooltip:AddDoubleLine(self.intraday and "For sale" or "Most for sale", tostring(p.qty), 1, 1, 1, 1, 1, 1) end
             if p.peer then GameTooltip:AddLine("From " .. p.peer .. " (guild)", PEER[1], PEER[2], PEER[3]) end
+            if p.guild then GameTooltip:AddLine("Combined with prices from " .. p.guild .. " (guild)", PEER[1], PEER[2], PEER[3]) end
             GameTooltip:Show()
         end
     elseif self.mode == "supply" and self.tiers then
