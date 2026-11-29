@@ -7,7 +7,7 @@ local _, ns = ...
 -- prices with guildmates, Graph.lua and UI.lua draw it all.
 --------------------------------------------------
 ns.NAME = "PriceTrail"
-ns.VERSION = "0.1.0"
+ns.VERSION = "1.0.0"
 
 --------------------------------------------------
 -- 1. A TINY CALLBACK BUS (core -> window)
@@ -75,7 +75,7 @@ function ns.DB()
         for key, value in pairs(DEFAULTS) do
             if db.cfg[key] == nil or type(db.cfg[key]) ~= type(value) then db.cfg[key] = value end
         end
-        -- 0.1.0 kept 180 days by default; that was never a choice, so it becomes the new default
+        -- pre-release builds kept 180 days by default; that was never a choice, so it becomes the new default
         if (tonumber(db.cfgVersion) or 1) < 2 and db.cfg.keepDays == 180 then db.cfg.keepDays = DEFAULTS.keepDays end
         db.cfgVersion = CFG_VERSION
         db.cfg.keepDays = ClampKeep(db.cfg.keepDays)
