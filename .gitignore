@@ -1,0 +1,12 @@
+# OS cruft
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor/temp files
+*.bak
+*.tmp
+*~
+
+# Python
+__pycache__/

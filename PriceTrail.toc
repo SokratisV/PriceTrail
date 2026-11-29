@@ -1,0 +1,20 @@
+## Interface: 16001, 20505
+## Title: PriceTrail
+## Notes: Price history, graphs and a listing breakdown for any auction house item, from Auctionator's scans, shared with your guild.
+## Author: Sokratis
+## Version: 0.1.0
+## Category: Auction House
+## Dependencies: Auctionator
+## OptionalDeps: QuestieDB, FlareUI
+## SavedVariables: PriceTrailDB
+## IconTexture: Interface\Icons\INV_Misc_Note_05
+## X-License: MIT
+## X-Website: https://github.com/SokratisV/PriceTrail
+# Replace 000000 with the CurseForge project id and drop the leading "# " to enable the upload:
+# ## X-Curse-Project-ID: 000000
+
+Core.lua
+Scan.lua
+Sync.lua
+Graph.lua
+UI.lua
