@@ -10,8 +10,7 @@
 ## IconTexture: Interface\Icons\INV_Misc_Note_05
 ## X-License: MIT
 ## X-Website: https://github.com/SokratisV/PriceTrail
-# Replace 000000 with the CurseForge project id and drop the leading "# " to enable the upload:
-# ## X-Curse-Project-ID: 000000
+## X-Curse-Project-ID: 1839328
 
 Core.lua
 Scan.lua
