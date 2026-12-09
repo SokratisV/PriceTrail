@@ -1,6 +1,6 @@
 # PriceTrail
 
-## 1.1.0 (2026-11-29)
+## 1.1.0 (2026-12-09)
 
 - New **48h** range: every full scan of the last 48 hours as its own point, with the time on hover and
   stats per scan (trend per day).
