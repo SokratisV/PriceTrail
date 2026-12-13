@@ -1,5 +1,10 @@
 # PriceTrail
 
+## 1.1.1 (2026-12-13)
+
+- Gets QuestieDB through `GetLibQuestieDB` (contract 6) instead of the `LibQuestieDB` global,
+  which QuestieDB is retiring. Older QuestieDB versions still work.
+
 ## 1.1.0 (2026-12-09)
 
 - New **48h** range: every full scan of the last 48 hours as its own point, with the time on hover and

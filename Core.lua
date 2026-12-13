@@ -1,4 +1,4 @@
-local _, ns = ...
+local ADDON, ns = ...
 
 --------------------------------------------------
 -- PRICETRAIL CORE
@@ -7,7 +7,7 @@ local _, ns = ...
 -- prices with guildmates, Graph.lua and UI.lua draw it all.
 --------------------------------------------------
 ns.NAME = "PriceTrail"
-ns.VERSION = "1.1.0"
+ns.VERSION = "1.1.1"
 
 --------------------------------------------------
 -- 1. A TINY CALLBACK BUS (core -> window)
@@ -475,8 +475,19 @@ local indexProgress = 0
 local onIndexed = {}
 local indexer
 
+-- QuestieDB hands its library to an addon that names the contract it was written for (6) and
+-- itself; the LibQuestieDB global is going away. An older QuestieDB still has only the global.
+local QUESTIEDB_CONTRACT = 6
+local function QuestieLib()
+    if type(_G.GetLibQuestieDB) == "function" then
+        local ok, lib = pcall(_G.GetLibQuestieDB, QUESTIEDB_CONTRACT, ADDON)
+        return ok and lib or nil
+    end
+    return rawget(_G, "LibQuestieDB")
+end
+
 local function QuestieItems()
-    local lib = _G.LibQuestieDB
+    local lib = QuestieLib()
     local item = type(lib) == "table" and lib.Item
     if type(item) == "table" and type(item.GetAllIds) == "function" then return item end
     return nil
